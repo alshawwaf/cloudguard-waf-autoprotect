@@ -1,0 +1,112 @@
+# wafguard default example: protect a site and block Meta's "Muse" AI agent.
+#
+# Out of the box this config needs only two things from you:
+#   1. API keys in .env (see README, "Create the API key")
+#   2. A Linux host you can reach over SSH as root (set [host] ssh below)
+#
+# It then builds a demo site on that host, puts CloudGuard WAF in front of it,
+# gives it a public HTTPS URL through a Cloudflare quick tunnel (no domain
+# needed), adds the Muse rule and proves it with replayed requests.
+# To protect your own site instead, see config/examples/protect-my-site.toml.
+
+[waf]
+asset_name = "wafguard-muse-demo"       # name of the Web Application asset in your tenant
+profile_name = "wafguard-linux-nginx"   # agent profile; created if missing
+practice = "WEB APPLICATION BEST PRACTICE"
+log_trigger = "Log Trigger"
+mode = "prevent"                        # learn (detect only) or prevent (block)
+# Behind Cloudflare (or any proxy) the visitor address arrives in X-Forwarded-For.
+source_identifier = "x-forwarded-for"   # source-ip | x-forwarded-for | header:<name> | cookie:<name>
+urls = []                               # your public URLs, e.g. ["https://shop.example.com"]; the tunnel URL is added automatically
+
+[host]
+target = "ssh"                          # ssh | local (run on this Linux box) | script (write a script to run yourself)
+ssh = "root@your-linux-host"            # user@host or an alias from your ~/.ssh/config
+ssh_args = []                           # extra ssh options, e.g. ["-i", "~/.ssh/id_ed25519"] or ["-F", "path/to/ssh_config"]
+sudo = "auto"                           # auto | true | false
+listen_port = 8080                      # NGINX + WAF listen here
+upstream = "http://127.0.0.1:8000"      # the site being protected
+demo_upstream = true                    # start a tiny demo site on the upstream port (for testing)
+upstream_host_header = "preserve"       # preserve the visitor's Host, or "upstream" for a remote origin
+header_log = true                       # log request headers (User-Agent, client hints, ...) to /var/log/nginx/wafguard.log
+echo_path = "/__wafguard/echo"          # returns selected request headers as text, through the WAF; "" to disable
+
+[expose]
+cloudflare_quick_tunnel = true          # public HTTPS on 443 without a domain (testing only; URL changes per run)
+
+# ---------------------------------------------------------------------------
+# Custom rules. Each [[rules]] becomes one CloudGuard WAF custom rule (exception)
+# on the asset. Conditions in "match" are combined with "logic" (and/or).
+# Keys: hostName, url, sourceIP, sourceIdentifier, countryCode, countryName,
+#       headerName, headerValue, paramName, paramValue, paramLocation, indicator,
+#       protectionName. The CloudGuard WAF documentation marks the values of
+#       hostName, sourceIdentifier, headerName, headerValue and indicator as
+#       regular expressions.
+# Verified on a live agent (see docs/api-notes.md):
+#   - a regex must match the WHOLE value; for "contains" write .*(word).*
+#   - the cloud lowercases rule values, so matching is effectively case-insensitive
+# Actions: drop, accept, skip, suppressLog.
+# ---------------------------------------------------------------------------
+
+[[rules]]
+name = "Muse live browser: Chrome UA with Chromium-only client hints"
+action = "drop"
+logic = "and"
+comment = "Muse's browser claims Chrome but its Sec-CH-UA lists only Chromium (no Google Chrome brand). See docs/muse-findings.md."
+match = [
+  { key = "headerName",  value = "sec-ch-ua" },
+  { key = "headerValue", value = '^\s*("Chromium";v="[0-9]+",\s*"Not[^"]*";v="[0-9]+"|"Not[^"]*";v="[0-9]+",\s*"Chromium";v="[0-9]+")\s*$' },
+]
+
+# Meta's link fetcher. Muse's "browser.open" tool arrives as this crawler, but so do
+# link previews in Facebook, Instagram, Messenger and WhatsApp. Enable only if you
+# accept losing link previews.
+[[rules]]
+name = "Meta link fetcher (facebookexternalhit)"
+enabled = false
+action = "drop"
+match = [
+  { key = "headerName",  value = "user-agent" },
+  { key = "headerValue", value = '.*(facebookexternalhit|meta-externalagent).*' },
+]
+
+# ---------------------------------------------------------------------------
+# Checks: replayed requests with an expected HTTP status. Run at the end of
+# "apply" and with "test". run_from = "host" sends them from the protected host
+# through the public URL, "local" from this machine.
+# ---------------------------------------------------------------------------
+[checks]
+run_from = "host"
+settle_seconds = 20
+retries = 3
+retry_delay_seconds = 30
+
+[[checks.cases]]
+name = "Muse live browser headers are blocked"
+expect = 403
+headers = { "User-Agent" = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36", "Sec-CH-UA" = '"Chromium";v="155", "Not(A:Brand";v="24"', "Sec-CH-UA-Platform" = '"Linux"' }
+
+[[checks.cases]]
+name = "Muse headers, brands in the other order, are blocked"
+expect = 403
+headers = { "User-Agent" = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36", "Sec-CH-UA" = '"Not(A:Brand";v="24", "Chromium";v="155"' }
+
+[[checks.cases]]
+name = "Real Google Chrome is allowed"
+expect = 200
+headers = { "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36", "Sec-CH-UA" = '"Google Chrome";v="155", "Chromium";v="155", "Not(A:Brand";v="24"', "Sec-CH-UA-Platform" = '"Windows"' }
+
+[[checks.cases]]
+name = "Microsoft Edge is allowed"
+expect = 200
+headers = { "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36 Edg/155.0.0.0", "Sec-CH-UA" = '"Microsoft Edge";v="155", "Chromium";v="155", "Not(A:Brand";v="24"' }
+
+[[checks.cases]]
+name = "Firefox (no client hints) is allowed"
+expect = 200
+headers = { "User-Agent" = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0" }
+
+[[checks.cases]]
+name = "SQL injection / XSS probe is blocked by the best practice"
+path = "/?id=1%27%20OR%20%271%27=%271%27--%20&q=%3Cscript%3Ealert(document.cookie)%3C/script%3E"
+expect = 403

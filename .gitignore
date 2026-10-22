@@ -1,0 +1,14 @@
+# secrets and local state
+.env
+*.token
+.wafguard/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# captures and logs
+*.pcap
+*.log

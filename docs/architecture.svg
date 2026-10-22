@@ -1,0 +1,315 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="100%" viewBox="0 0 1200 1032" role="img" aria-labelledby="title desc" font-family="'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="title">wafguard architecture: CloudGuard WAF in front of an internal site</title>
+  <desc id="desc">Internet clients (customers, attackers and AI agents such as the Meta Muse live browser) reach the site through a public HTTPS entry: your own DNS and TLS, or, for testing, a Cloudflare quick tunnel whose cloudflared connector runs on the host and dials out to Cloudflare. On the protected host (a systemd-based Linux with apt, dnf or yum), NGINX is the reverse proxy. It listens on listen_port (and on tls_port with TLS) on all interfaces. Its default server refuses requests for any host name the asset does not cover (HTTP 421), so they never reach the site uninspected. For the asset's host names, its CloudGuard attachment module asks the separate CloudGuard WAF nano-agent for a verdict, and NGINX forwards allowed requests to the internal site (upstream) (HTTP 200). Until the attachment loads after the first enforce, and for a few seconds after each NGINX reload, requests pass uninspected. In prevent mode the Web Application Best Practice blocks attack requests (HTTP 403); in learn mode it only logs them. Custom rules, such as the Muse fingerprint in the default config, drop matching requests (HTTP 403, verified in prevent mode; learn mode is untested); AI crawler user-agent rules come from an example config. With source_identifier = x-forwarded-for, let only your proxy, CDN or tunnel reach listen_port and tls_port, because a client that connects directly can set that header itself. The request header log is on by default (header_log); the echo page is optional. Keep the internal site private: wafguard binds only the demo site (which needs python3) to 127.0.0.1, so firewall your own app so that only the WAF host can reach it. The operator runs python -m wafguard apply. Without -c CONFIG, every command uses config/muse.toml. The apply command finds or creates the agent profile (and publishes a new profile so the agent can register), prepares the host over SSH (or locally, or writes a script for you to run) with NGINX, the agent and the optional tunnel, creates or updates the asset it manages, replaces the custom rules, publishes and enforces through the CloudGuard WAF API, waits for the agent to pull the policy and for NGINX to load the attachment module, and runs the replay checks. It records what it created in .wafguard/ in the current folder; an existing asset with the same name is only taken over with --adopt. It needs a CloudGuard WAF API key with the Admin role, and it uses the existing WEB APPLICATION BEST PRACTICE and Log Trigger in your tenant. The host needs outbound access to OS package repositories, sc1.checkpoint.com and the Infinity Portal; for the quick tunnel also to github.com, *.githubusercontent.com and api.trycloudflare.com, and TCP and UDP port 7844 to Cloudflare. The agent pulls its policy from the Infinity Portal tenant and sends logs back. python -m wafguard destroy removes the custom rules, the asset wafguard manages and the profile it created. Over SSH or locally it also removes the host setup and the packages it installed, unless you pass --keep-host (packages stay when remove_packages_on_destroy = false). With target = "script" the host is left as it is. Community project; not an official Check Point product, not endorsed or supported by Check Point. Requires your own CloudGuard WAF subscription. Use at your own risk.</desc>
+
+  <defs>
+    <style type="text/css">
+      .ttl { font-size: 22px; font-weight: 700; fill: #1f2a44; }
+      .h1  { font-size: 17px; font-weight: 700; fill: #1f2a44; }
+      .h2  { font-size: 15px; font-weight: 700; fill: #1f2a44; }
+      .h3  { font-size: 14px; font-weight: 700; fill: #1f2a44; }
+      .hb  { font-size: 13px; font-weight: 700; fill: #1f2a44; }
+      .tv  { font-size: 13px; font-weight: 600; fill: #1f2a44; }
+      .tx  { font-size: 13px; fill: #374151; }
+      .mu  { font-size: 13px; fill: #6b7280; }
+      .sm  { font-size: 12px; fill: #6b7280; }
+      .bl  { font-size: 13px; fill: #1e40af; }
+      .bs  { font-size: 12px; fill: #1e40af; }
+      .pl  { font-size: 13px; font-weight: 700; fill: #ffffff; }
+      .ok  { font-size: 13px; font-weight: 700; fill: #15803d; }
+      .no  { font-size: 13px; font-weight: 700; fill: #dc2626; }
+      .c   { text-anchor: middle; }
+      .e   { text-anchor: end; }
+    </style>
+    <marker id="ab" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2563eb" stroke="none"/>
+    </marker>
+    <marker id="abr" viewBox="0 0 10 10" refX="3" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M10,0 L0,5 L10,10 z" fill="#2563eb" stroke="none"/>
+    </marker>
+    <marker id="ak" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280" stroke="none"/>
+    </marker>
+    <marker id="akr" viewBox="0 0 10 10" refX="3" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M10,0 L0,5 L10,10 z" fill="#6b7280" stroke="none"/>
+    </marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#16a34a" stroke="none"/>
+    </marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#dc2626" stroke="none"/>
+    </marker>
+  </defs>
+
+  <!-- Background: fixed white so text contrast is the same in GitHub light and dark themes -->
+  <rect x="0.5" y="0.5" width="1199" height="1031" rx="16" fill="#ffffff" stroke="#d1d5db"/>
+
+  <!-- Heading -->
+  <text x="24" y="40" class="ttl">How wafguard protects a site with CloudGuard WAF</text>
+  <text x="1176" y="31" class="mu e">Community project, not an official Check Point product,</text>
+  <text x="1176" y="48" class="mu e">not endorsed or supported by Check Point</text>
+
+  <!-- ============================ Control plane band ============================ -->
+  <!-- Operator machine -->
+  <rect x="24" y="60" width="294" height="110" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+  <rect x="42" y="90" width="50" height="32" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="50" y="111" class="bl" font-weight="700">&gt;_</text>
+  <rect x="36" y="124" width="62" height="6" rx="2" fill="#2563eb"/>
+  <text x="110" y="86" class="h2">Operator machine</text>
+  <rect x="108" y="98" width="198" height="24" rx="6" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="207" y="115" class="bl c" font-weight="600">python -m wafguard apply</text>
+  <text x="110" y="143" class="mu">TOML config + .env API key</text>
+  <text x="110" y="160" class="mu">.wafguard/ state (current folder)</text>
+
+  <!-- Infinity Portal tenant -->
+  <rect x="650" y="60" width="526" height="110" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="670" y="86" class="h2">Infinity Portal &#8211; CloudGuard WAF tenant</text>
+  <path d="M1124.4,88 H1150 A6.4,6.4 0 0 0 1149.2,75.2 A8.8,8.8 0 0 0 1132.4,73.6 A6.4,6.4 0 0 0 1124.4,88 Z" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+  <rect x="670" y="98" width="73" height="24" rx="12" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="706.5" y="115" class="bl c">Profile</text>
+  <rect x="751" y="98" width="58" height="24" rx="12" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="780" y="115" class="bl c">Asset</text>
+  <rect x="817" y="98" width="80" height="24" rx="12" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="857" y="115" class="bl c">Practice</text>
+  <rect x="905" y="98" width="110" height="24" rx="12" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="960" y="115" class="bl c">Custom rules</text>
+  <rect x="1023" y="98" width="133" height="24" rx="12" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="1089.5" y="115" class="bl c">Logs and events</text>
+  <text x="670" y="143" class="mu">Your own tenant and subscription; API key for CloudGuard WAF (Admin)</text>
+  <text x="670" y="160" class="mu">Uses the existing WEB APPLICATION BEST PRACTICE and Log Trigger</text>
+
+  <!-- Operator -> tenant (API) -->
+  <path d="M318,136 H647" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#ab)"/>
+  <text x="484" y="86" class="bl c">API: find or create profile (publish if new),</text>
+  <text x="484" y="102" class="bl c">create or update its asset, replace rules,</text>
+  <text x="484" y="118" class="bl c">publish and enforce</text>
+
+  <!-- Operator -> protected host (SSH, local or generated script) -->
+  <path d="M190,170 V202 H600 V233" fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round" marker-end="url(#ab)"/>
+  <text x="395" y="195" class="bl c">SSH (or local / generated script): NGINX, agent, tunnel</text>
+  <text x="395" y="221" class="sm c">key-based SSH as root or with passwordless sudo</text>
+
+  <!-- Tenant <-> nano-agent (policy pull / logs) -->
+  <path d="M877,173 V357" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 5" marker-start="url(#abr)" marker-end="url(#ab)"/>
+  <text x="889" y="207" class="bl">policy pull / logs</text>
+
+  <!-- ============================ (A) Internet clients ============================ -->
+  <circle cx="35" cy="294" r="10" fill="none" stroke="#4b5563" stroke-width="1.5"/>
+  <ellipse cx="35" cy="294" rx="4.5" ry="10" fill="none" stroke="#4b5563" stroke-width="1.2"/>
+  <path d="M25,294 H45" stroke="#4b5563" stroke-width="1.2"/>
+  <text x="53" y="300" class="h2">Internet clients</text>
+  <text x="24" y="326" class="mu">Visitors use the public URL.</text>
+  <text x="24" y="343" class="mu">The WAF inspects requests</text>
+  <text x="24" y="360" class="mu">for the asset's host names.</text>
+  <text x="24" y="382" class="mu">Requests for other host names</text>
+  <text x="24" y="399" class="mu">are refused by NGINX (HTTP 421).</text>
+  <text x="24" y="421" class="mu">The WAF fails open until the</text>
+  <text x="24" y="438" class="mu">attachment loads (step 5) and for</text>
+  <text x="24" y="455" class="mu">a few seconds after NGINX reloads.</text>
+
+  <!-- Customers -->
+  <rect x="24" y="474" width="196" height="60" rx="10" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+  <rect x="28" y="485" width="4" height="38" rx="2" fill="#16a34a"/>
+  <text x="40" y="494" class="h3">Customers</text>
+  <text x="40" y="511" class="tx">normal browsers</text>
+  <text x="40" y="527" class="tx">Chrome, Edge, Firefox</text>
+  <circle cx="204" cy="485" r="4.5" fill="#16a34a"/>
+  <path d="M195.5,499 A8.5,7.5 0 0 1 212.5,499 Z" fill="#16a34a"/>
+
+  <!-- Attackers -->
+  <rect x="24" y="538" width="196" height="60" rx="10" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+  <rect x="28" y="549" width="4" height="38" rx="2" fill="#dc2626"/>
+  <text x="40" y="558" class="h3">Attackers</text>
+  <text x="40" y="575" class="tx">SQL injection, XSS,</text>
+  <text x="40" y="591" class="tx">path traversal, &#8230;</text>
+  <path d="M204,542 L213.5,560 L194.5,560 Z" fill="#dc2626"/>
+  <path d="M204,548 V554" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="204" cy="557" r="1.2" fill="#ffffff"/>
+
+  <!-- AI agents -->
+  <rect x="24" y="602" width="196" height="60" rx="10" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+  <rect x="28" y="613" width="4" height="38" rx="2" fill="#dc2626"/>
+  <text x="40" y="622" class="h3">AI agents</text>
+  <text x="40" y="639" class="tx">Meta Muse live browser</text>
+  <text x="40" y="655" class="tx">AI crawlers (example config)</text>
+  <path d="M204,606 V611" stroke="#dc2626" stroke-width="1.5"/>
+  <circle cx="204" cy="605" r="1.8" fill="#dc2626"/>
+  <rect x="196" y="611" width="16" height="13" rx="3" fill="#dc2626"/>
+  <circle cx="200.5" cy="616.5" r="1.7" fill="#ffffff"/>
+  <circle cx="207.5" cy="616.5" r="1.7" fill="#ffffff"/>
+  <path d="M201,620.5 H207" stroke="#ffffff" stroke-width="1.2"/>
+
+  <!-- ============================ (B) Public entry ============================ -->
+  <rect x="253" y="276" width="196" height="392" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+  <text x="351" y="300" class="h2 c">Public entry</text>
+  <text x="351" y="324" class="tx c">Cloudflare quick tunnel</text>
+  <text x="351" y="342" class="mu c">HTTPS, no domain,</text>
+  <text x="351" y="359" class="mu c">testing only</text>
+  <text x="351" y="381" class="mu c" font-style="italic">or</text>
+  <text x="351" y="403" class="tx c">Your DNS + TLS</text>
+  <text x="351" y="654" class="mu c">HTTPS on port 443</text>
+
+  <!-- ============================ (C) Protected host ============================ -->
+  <rect x="482" y="236" width="490" height="744" rx="14" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
+  <text x="500" y="262" class="h1">Protected host</text>
+  <text x="634" y="262" class="mu">systemd Linux (apt, dnf or yum)</text>
+
+  <!-- cloudflared connector (optional quick tunnel) -->
+  <rect x="500" y="276" width="260" height="62" rx="10" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+  <text x="514" y="298" class="hb">cloudflared (optional)</text>
+  <text x="514" y="315" class="mu">outbound tunnel to Cloudflare;</text>
+  <text x="514" y="331" class="mu">forwards to NGINX on 127.0.0.1</text>
+  <path d="M500,320 H453" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ab)"/>
+  <path d="M630,338 V357" fill="none" stroke="#6b7280" stroke-width="1.8" marker-end="url(#ak)"/>
+
+  <!-- NGINX reverse proxy with the CloudGuard attachment module -->
+  <rect x="500" y="360" width="260" height="308" rx="10" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+  <text x="630" y="384" class="h2 c">NGINX</text>
+  <text x="630" y="402" class="tx c">reverse proxy to the upstream</text>
+  <text x="630" y="421" class="mu c">listen_port (default 8080), all interfaces</text>
+  <text x="630" y="438" class="mu c">TLS on tls_port (443), optional</text>
+  <rect x="512" y="450" width="236" height="206" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="630" y="473" class="h3 c">CloudGuard attachment module</text>
+
+  <!-- verdicts -->
+  <circle cx="530" cy="504" r="9" fill="#16a34a"/>
+  <path d="M525.5,504 L528.8,507.5 L535,500.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="546" y="509" class="tv">clean request</text>
+
+  <circle cx="530" cy="568" r="9" fill="#dc2626"/>
+  <path d="M526,564 L534,572 M534,564 L526,572" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+  <text x="546" y="573" class="tv">Best Practice (prevent)</text>
+
+  <circle cx="530" cy="632" r="9" fill="#dc2626"/>
+  <path d="M526,628 L534,636 M534,628 L526,636" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+  <text x="546" y="637" class="tv">custom rule (drop)</text>
+
+  <!-- CloudGuard WAF nano-agent: a separate service that returns verdicts -->
+  <rect x="800" y="360" width="154" height="120" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+  <g transform="translate(877,367) scale(0.75) translate(-733,-256)">
+    <path d="M733,256 L751,263 V276 C751,287 743,293 733,297 C723,293 715,287 715,276 V263 Z" fill="#2563eb"/>
+    <path d="M725,277 L731,283 L742,271" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="877" y="417" class="h3 c">CloudGuard WAF</text>
+  <text x="877" y="434" class="tx c">nano-agent service</text>
+  <text x="877" y="451" class="mu c">returns verdicts</text>
+  <text x="877" y="468" class="mu c">learn or prevent</text>
+  <path d="M751,462 H797" fill="none" stroke="#6b7280" stroke-width="1.8" marker-start="url(#akr)" marker-end="url(#ak)"/>
+
+  <!-- what the host applies -->
+  <path d="M500,684 H954" stroke="#d1d5db" stroke-width="1"/>
+  <text x="500" y="706" class="h3">Applied on the host</text>
+
+  <rect x="500" y="716" width="12" height="12" rx="3" fill="#2563eb"/>
+  <text x="520" y="726" class="hb">Web Application Best Practice (ML)</text>
+  <text x="520" y="742" class="mu">SQLi, XSS, RCE, path traversal; learn logs, prevent blocks</text>
+
+  <rect x="500" y="752" width="12" height="12" rx="3" fill="#dc2626"/>
+  <text x="520" y="762" class="hb">Custom rules</text>
+  <text x="520" y="778" class="mu">Muse fingerprint (default); AI crawler user-agents (example)</text>
+  <text x="520" y="794" class="mu">Fingerprint, not identity: also matches Chromium-only</text>
+  <text x="520" y="810" class="mu">browsers and automation tools; measure before you drop</text>
+
+  <rect x="500" y="820" width="12" height="12" rx="3" fill="#6b7280"/>
+  <text x="520" y="830" class="hb">Source identity</text>
+  <text x="520" y="846" class="mu">X-Forwarded-For behind a proxy, CDN or tunnel; then let only</text>
+  <text x="520" y="862" class="mu">that proxy reach listen_port and tls_port, or clients can forge it</text>
+
+  <rect x="500" y="872" width="12" height="12" rx="3" fill="#6b7280"/>
+  <text x="520" y="882" class="hb">Header log (on by default) + echo (optional)</text>
+  <text x="520" y="898" class="mu">JSON header log; echo page served through the WAF</text>
+
+  <rect x="500.75" y="908.75" width="10.5" height="10.5" rx="3" fill="#ffffff" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="520" y="918" class="hb">Host outbound access</text>
+  <text x="520" y="934" class="mu">OS package repos, sc1.checkpoint.com (agent installer), Infinity Portal;</text>
+  <text x="520" y="950" class="mu">quick tunnel: github.com, *.githubusercontent.com,</text>
+  <text x="520" y="966" class="mu">api.trycloudflare.com, TCP and UDP port 7844 to Cloudflare</text>
+
+  <!-- ============================ (D) Internal site ============================ -->
+  <rect x="1006" y="360" width="170" height="308" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+  <rect x="1068" y="376" width="46" height="11" rx="2" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.2"/>
+  <rect x="1068" y="390" width="46" height="11" rx="2" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.2"/>
+  <rect x="1068" y="404" width="46" height="11" rx="2" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.2"/>
+  <path d="M1074,381.5 H1092 M1074,395.5 H1092 M1074,409.5 H1092" stroke="#9ca3af" stroke-width="1.5"/>
+  <circle cx="1106" cy="381.5" r="1.8" fill="#16a34a"/>
+  <circle cx="1106" cy="395.5" r="1.8" fill="#16a34a"/>
+  <circle cx="1106" cy="409.5" r="1.8" fill="#16a34a"/>
+  <text x="1091" y="442" class="h2 c">Internal site</text>
+  <text x="1091" y="460" class="mu c">(upstream)</text>
+  <text x="1091" y="482" class="tx c">your app or the</text>
+  <text x="1091" y="499" class="tx c">demo site (python3)</text>
+  <path d="M1085,536 V530 A6,6 0 0 1 1097,530 V536" fill="none" stroke="#1f2a44" stroke-width="2.2"/>
+  <rect x="1080" y="535" width="22" height="16" rx="3" fill="#1f2a44"/>
+  <circle cx="1091" cy="542" r="2" fill="#ffffff"/>
+  <text x="1091" y="574" class="hb c">keep it private</text>
+  <text x="1091" y="594" class="mu c">firewall it so only the</text>
+  <text x="1091" y="611" class="mu c">WAF host can reach it</text>
+  <text x="1091" y="632" class="sm c">(the demo listens on</text>
+  <text x="1091" y="648" class="sm c">127.0.0.1 only)</text>
+
+  <!-- ============================ Traffic flows ============================ -->
+  <!-- Customers: allowed; NGINX forwards the request to the internal site -->
+  <path d="M220,504 H509" fill="none" stroke="#16a34a" stroke-width="2.5" marker-end="url(#ag)"/>
+  <path d="M646,504 H1003" fill="none" stroke="#16a34a" stroke-width="2.5" marker-end="url(#ag)"/>
+  <rect x="816" y="492" width="122" height="24" rx="12" fill="#15803d"/>
+  <text x="877" y="509" class="pl c">allowed (200)</text>
+
+  <!-- Attackers: stopped by the Best Practice in prevent mode -->
+  <path d="M220,568 H509" fill="none" stroke="#dc2626" stroke-width="2.5" marker-end="url(#ar)"/>
+  <path d="M706,568 H816" fill="none" stroke="#dc2626" stroke-width="2.5"/>
+  <rect x="816" y="556" width="122" height="24" rx="12" fill="#dc2626"/>
+  <text x="877" y="573" class="pl c">blocked (403)</text>
+  <text x="877" y="597" class="sm c">learn mode: logged only</text>
+
+  <!-- AI agents: dropped by custom rules -->
+  <path d="M220,632 H509" fill="none" stroke="#dc2626" stroke-width="2.5" marker-end="url(#ar)"/>
+  <path d="M676,632 H816" fill="none" stroke="#dc2626" stroke-width="2.5"/>
+  <rect x="816" y="620" width="122" height="24" rx="12" fill="#dc2626"/>
+  <text x="877" y="637" class="pl c">blocked (403)</text>
+  <text x="877" y="661" class="sm c">learn mode: not tested</text>
+
+  <!-- ============================ Legend, apply and clean-up ============================ -->
+  <rect x="24" y="684" width="425" height="296" rx="12" fill="#f9fafb" stroke="#e5e7eb" stroke-width="1.5"/>
+  <text x="40" y="708" class="hb">Legend</text>
+  <path d="M40,727 H77" fill="none" stroke="#16a34a" stroke-width="2.5" marker-end="url(#ag)"/>
+  <text x="90" y="732" class="tx">allowed request</text>
+  <path d="M240,727 H277" fill="none" stroke="#dc2626" stroke-width="2.5" marker-end="url(#ar)"/>
+  <text x="290" y="732" class="tx">blocked request</text>
+  <path d="M40,752 H77" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#ab)"/>
+  <text x="90" y="757" class="tx">API and SSH</text>
+  <path d="M243,752 H277" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 5" marker-start="url(#abr)" marker-end="url(#ab)"/>
+  <text x="290" y="757" class="tx">policy, logs, tunnel</text>
+  <path d="M40,772 H433" stroke="#e5e7eb" stroke-width="1"/>
+  <text x="40" y="794" class="hb">python -m wafguard apply [-c CONFIG]</text>
+  <text x="40" y="812" class="mu">1 profile, 2 host, 3 asset and rules, 4 publish and enforce,</text>
+  <text x="40" y="829" class="mu">5 agent pulls the policy, attachment loads (1-2 min), 6 checks</text>
+  <path d="M40,845 H433" stroke="#e5e7eb" stroke-width="1"/>
+  <text x="40" y="867" class="hb">python -m wafguard destroy [-c CONFIG]</text>
+  <text x="40" y="885" class="mu">removes its rules and asset, the profile it created and</text>
+  <text x="40" y="902" class="mu">(over SSH or local) the host setup and packages it installed.</text>
+  <text x="40" y="924" class="sm">Asks first unless --yes; --keep-host leaves the host as it is.</text>
+  <path d="M40,940 H433" stroke="#e5e7eb" stroke-width="1"/>
+  <text x="40" y="962" class="mu">Without -c, every command uses config/muse.toml.</text>
+
+  <!-- ============================ Replay checks ============================ -->
+  <rect x="1006" y="684" width="170" height="296" rx="12" fill="#f9fafb" stroke="#e5e7eb" stroke-width="1.5"/>
+  <text x="1020" y="708" class="h3">Replay checks</text>
+  <text x="1020" y="727" class="sm">[[checks.cases]] from the</text>
+  <text x="1020" y="742" class="sm">config (muse.toml shown).</text>
+  <text x="1020" y="757" class="sm">Sent from the host through</text>
+  <text x="1020" y="772" class="sm">the public URL by default.</text>
+  <text x="1020" y="787" class="sm">Re-run with</text>
+  <text x="1020" y="802" class="bs">python -m wafguard test</text>
+  <text x="1020" y="838" class="tx">Muse headers</text>
+  <text x="1162" y="838" class="no e">403</text>
+  <text x="1020" y="868" class="tx">SQLi/XSS probe</text>
+  <text x="1162" y="868" class="no e">403</text>
+  <text x="1020" y="898" class="tx">Google Chrome</text>
+  <text x="1162" y="898" class="ok e">200</text>
+  <text x="1020" y="928" class="tx">Edge, Firefox</text>
+  <text x="1162" y="928" class="ok e">200</text>
+
+  <!-- Footer -->
+  <text x="24" y="1010" class="sm">Requires your own CloudGuard WAF subscription. Use at your own risk. Trademarks belong to their owners.</text>
+</svg>

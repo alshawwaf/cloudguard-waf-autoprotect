@@ -1,0 +1,64 @@
+# Block AI crawlers and agents that declare themselves in the User-Agent,
+# plus the Muse live-browser fingerprint. Combine with your own [waf]/[host] values.
+#
+# Declared crawlers are the easy part: they say who they are. Agents that drive a
+# real browser usually do not (see docs/muse-findings.md), so they need a
+# fingerprint rule like the Muse one, which you should measure before dropping.
+
+[waf]
+asset_name = "wafguard-ai-crawlers-demo"
+mode = "prevent"
+source_identifier = "x-forwarded-for"
+urls = []
+
+[host]
+target = "ssh"
+ssh = "root@your-linux-host"
+upstream = "http://127.0.0.1:8000"
+demo_upstream = true
+echo_path = "/__wafguard/echo"
+
+[expose]
+cloudflare_quick_tunnel = true
+
+[[rules]]
+name = "Declared AI crawlers and agents"
+action = "drop"
+comment = "User-Agent tokens published by the operators of these crawlers"
+# Header regexes must match the whole value, hence the .* on both sides. The cloud
+# lowercases rule values, so write the tokens in lowercase; matching ignores case.
+match = [
+  { key = "headerName",  value = "user-agent" },
+  { key = "headerValue", value = '.*(gptbot|chatgpt-user|oai-searchbot|claudebot|claude-user|claude-searchbot|anthropic-ai|perplexitybot|perplexity-user|ccbot|bytespider|amazonbot|applebot-extended|meta-externalagent|meta-externalfetcher|cohere-ai|diffbot|youbot).*' },
+]
+
+[[rules]]
+name = "Muse live browser: Chrome UA with Chromium-only client hints"
+action = "drop"
+match = [
+  { key = "headerName",  value = "sec-ch-ua" },
+  { key = "headerValue", value = '^\s*("Chromium";v="[0-9]+",\s*"Not[^"]*";v="[0-9]+"|"Not[^"]*";v="[0-9]+",\s*"Chromium";v="[0-9]+")\s*$' },
+]
+
+[checks]
+run_from = "host"
+
+[[checks.cases]]
+name = "GPTBot is blocked"
+expect = 403
+headers = { "User-Agent" = "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot" }
+
+[[checks.cases]]
+name = "PerplexityBot is blocked"
+expect = 403
+headers = { "User-Agent" = "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)" }
+
+[[checks.cases]]
+name = "Muse live browser headers are blocked"
+expect = 403
+headers = { "User-Agent" = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36", "Sec-CH-UA" = '"Chromium";v="155", "Not(A:Brand";v="24"' }
+
+[[checks.cases]]
+name = "Normal Chrome is allowed"
+expect = 200
+headers = { "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36", "Sec-CH-UA" = '"Google Chrome";v="155", "Chromium";v="155", "Not(A:Brand";v="24"' }

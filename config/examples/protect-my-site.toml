@@ -1,0 +1,45 @@
+# Protect an existing site with CloudGuard WAF, no custom rules.
+#
+# Pattern: NGINX + WAF agent on a Linux host in front of your application.
+# Point your DNS name at this host (or at a load balancer that forwards to it),
+# and give NGINX the site's TLS certificate so visitors keep using HTTPS.
+
+[waf]
+asset_name = "shop-example-com"
+profile_name = "wafguard-linux-nginx"
+mode = "learn"                     # start in learn mode, review events, then switch: python -m wafguard mode prevent
+source_identifier = "source-ip"    # use "x-forwarded-for" if a CDN or load balancer sits in front
+urls = ["https://shop.example.com"]
+
+[host]
+target = "ssh"
+ssh = "root@waf01.example.com"
+listen_port = 8080                 # plain HTTP listener (for a load balancer that terminates TLS)
+upstream = "http://app.internal.example.com:8080" # your application server
+upstream_host_header = "preserve"
+header_log = false
+tls_cert = "/etc/ssl/certs/shop.example.com.pem"      # already on the host
+tls_key  = "/etc/ssl/private/shop.example.com.key"
+tls_port = 443
+# If the application itself runs on this host on port 443, move it to another port
+# and point "upstream" at it, or use the redirect below for a non-TLS port.
+# redirect_from_port = 80
+# redirect_interface = "eth0"
+# redirect_exclude_cidr = "10.0.0.0/8"
+
+[expose]
+cloudflare_quick_tunnel = false
+
+[checks]
+run_from = "local"
+
+[[checks.cases]]
+name = "Home page loads"
+expect = 200
+
+# This case fails (200, not 403) while mode = "learn", and apply then exits with code 2.
+# Use "apply --no-checks" until you switch to prevent mode, then run "test".
+[[checks.cases]]
+name = "SQL injection probe is blocked (once in prevent mode)"
+path = "/?id=1%27%20OR%20%271%27=%271%27--%20"
+expect = 403
