@@ -738,10 +738,11 @@ it from the project root. `.gitignore` excludes `.env`, `*.token` and
 - **Tunnel:** a running tunnel keeps running, so its URL stays the same. If its
   unit file changed, for example after a `listen_port` change, the tunnel
   restarts, gets a new URL, and the same `apply` registers it on the asset.
-  With the tunnel on, the NGINX site file is written twice on every run: first
-  with the host names of `[waf] urls` only, then with the tunnel host added.
-  NGINX is reloaded each time, and in between, requests through the tunnel
-  get 421 for a short time.
+  The tunnel host from the last run is in the NGINX site file from the start,
+  so a run with the same URL does not add a reload, and tunnel requests do
+  not get 421. Only on the first run, or when the URL has changed, is the file
+  written a second time with the new tunnel host. NGINX is then reloaded once
+  more, and requests through the new URL get 421 until that is done.
 - **Asset:** the URL list is made to match the config exactly. **URLs added by
   hand in the Infinity Portal are removed.** Put them in `[waf] urls`. The
   upstream, source identifier and mode are set from the config. wafguard's

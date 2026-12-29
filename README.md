@@ -580,7 +580,7 @@ Test before you block:
 
 - The URL changes when the tunnel restarts, for example after a reboot. Until you run `apply` again, the new URL gets 421, because NGINX and the asset still know only the old one. `apply` reads the new URL and updates both.
 - `tunnel URL not found yet`: wafguard reads the URL from `http://127.0.0.1:<tunnel_metrics_port>/quicktunnel` on the host, then from the journal of the current tunnel run. Run `journalctl -u wafguard-tunnel` on the host. If another service uses port 20241, set `[expose] tunnel_metrics_port`. After this warning, NGINX does not serve the tunnel host, and `apply` registers and tests the URL saved from the last run, if there is one. Run `apply` again.
-- Each `apply` with the tunnel on reloads NGINX twice: first without the tunnel host, then with it once the URL is read. Tunnel requests can get 421 for a moment during the run, and each reload opens a short fail-open window.
+- `apply` reloads NGINX only when its site file changes. While the tunnel keeps its URL, a new `apply` writes the same file and does not reload. On the first run, and after the URL has changed, NGINX is reloaded once more when the new URL is read. Until then, tunnel requests get 421. Each reload opens a short fail-open window.
 
 **API notes (for contributors)**
 
